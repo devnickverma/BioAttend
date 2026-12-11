@@ -1,6 +1,30 @@
 # BioAttend — AI-Powered Biometric Attendance System
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-bioattend--live.streamlit.app-0D9488?style=for-the-badge&logo=streamlit&logoColor=white)](https://bioattend-live.streamlit.app/)
+
+> **Live App:** [https://bioattend-live.streamlit.app/](https://bioattend-live.streamlit.app/)
+
 **BioAttend** is a multi-modal biometric attendance management system that automates classroom roll-call using **computer-vision face recognition** and **speaker voice authentication**, backed by **Supabase (PostgreSQL)**.
+
+---
+
+## Screenshots
+
+| Home Screen | Teacher Login |
+| :---: | :---: |
+| ![Home Screen](project_screenshots/01-home-screen.png) | ![Teacher Login](project_screenshots/02-teacher-login.png) |
+
+| Student Dashboard | Student Subject Enrollment |
+| :---: | :---: |
+| ![Student Dashboard](project_screenshots/03-student-dashboard.png) | ![Student Subject Enrollment](project_screenshots/04-student-enroll-dialog.png) |
+
+| Teacher — Manage Subjects | Teacher — Create New Subject |
+| :---: | :---: |
+| ![Manage Subjects](project_screenshots/05-teacher-manage-subjects.png) | ![Create New Subject](project_screenshots/06-teacher-create-subject.png) |
+
+| AI Face Attendance Report (Confidence %) | Teacher — Attendance Records |
+| :---: | :---: |
+| ![AI Attendance Report](project_screenshots/07-ai-attendance-report.png) | ![Attendance Records](project_screenshots/08-teacher-attendance-records.png) |
 
 ---
 
@@ -10,7 +34,7 @@
 BioAttend/
 ├── BioAttend_App/                  # Main Streamlit Application (Teacher & Student Portals)
 │   ├── app.py                      # Application entry point
-│   ├── Dockerfile                  # Hugging Face Spaces / Docker config (port 7860)
+│   ├── Dockerfile                  # Containerized deployment config (port 7860)
 │   ├── .dockerignore
 │   ├── requirements.txt
 │   ├── .streamlit/
@@ -33,6 +57,8 @@ BioAttend/
 │   ├── ci.yml                      # Python 3.11 compileall syntax check on push/PR
 │   └── supabase-keepalive.yml      # Scheduled 3-day Supabase REST keep-alive ping
 │
+├── project_screenshots/            # 8 UI & attendance screenshots
+├── packages.txt                    # Streamlit Community Cloud Linux dependencies
 ├── supabase_schema.sql             # PostgreSQL schema for Supabase setup
 └── README.md
 ```
@@ -50,6 +76,14 @@ BioAttend/
 ### Voice Authentication (`BioAttend_App/src/pipelines/voice_pipeline.py`)
 - **Audio Processing:** `librosa` resampling to `16kHz` with silence splitting and short-clip guards.
 - **Speaker Embeddings:** `resemblyzer` `VoiceEncoder` utterance embeddings matched via cosine similarity (`threshold=0.65`).
+
+---
+
+## Key Engineering Improvements & Challenges Solved
+
+- **Crowd False-Positive Elimination (`src/pipelines/face_pipeline.py`, `src/screens/teacher_screen.py`, `src/screens/student_screen.py`):** Default `dlib` (`0.60` threshold) falsely matched enrolled students in 15–20 person group photos. Re-engineered with 68-point landmark alignment, adaptive upsampling, `32x32` px minimum face filtering, per-photo deduplication, a hard-gated `0.46` Euclidean distance threshold with a `0.04` ambiguity margin, and calibrated Confidence % — verified at **0 false positives across 86 non-enrolled crowd faces**.
+- **Edge-Case & Runtime Hardening (`teacher_screen.py`, `student_screen.py`, `face_pipeline.py`, `voice_pipeline.py`, `dialog_enroll.py`, `dialog_add_photo.py`, `dialog_voice_attendance.py`, `dialog_attendance_results.py`):** Fixed `UnboundLocalError` on zero-enrollment courses, added single-class SVM fallback (Euclidean distance when `< 2` students are enrolled), resolved `StreamlitDuplicateElementId` on looped subject cards with unique keys, added an available-subjects dropdown in the enrollment dialog, enforced 8-bit RGB image normalization, and guarded against empty/silent audio clips.
+- **Cloud & CI Readiness (`packages.txt`, `BioAttend_App/requirements.txt`, `src/database/config.py`, `.github/workflows/`):** Configured CPU-only PyTorch wheels + `dlib-bin` + system packages for Streamlit Community Cloud, added env-var-first Supabase config loading, and set up GitHub Actions CI + 3-day Supabase keep-alive.
 
 ---
 
@@ -86,9 +120,11 @@ python app.py
 
 ---
 
-## Docker & Hugging Face Spaces Deployment
+## Deployment (Streamlit Community Cloud & Docker)
 
-`BioAttend_App/Dockerfile` builds on `python:3.11-slim` with `dlib-bin` and audio/vision system libraries, exposing Streamlit on port `7860`:
+The live application is deployed on **Streamlit Community Cloud** (`https://bioattend-live.streamlit.app/`) using Python 3.11, root `packages.txt` for Linux audio/vision system libraries, and `--extra-index-url https://download.pytorch.org/whl/cpu` in `BioAttend_App/requirements.txt` for lightweight CPU-only PyTorch wheels.
+
+For containerized runs, `BioAttend_App/Dockerfile` builds on `python:3.11-slim` with `dlib-bin` and audio/vision system libraries, exposing Streamlit on port `7860`:
 
 ```bash
 cd BioAttend_App
@@ -96,7 +132,7 @@ docker build -t bioattend-app .
 docker run -p 7860:7860 -e SUPABASE_URL="..." -e SUPABASE_KEY="..." bioattend-app
 ```
 
-`src/database/config.py` reads `SUPABASE_URL` and `SUPABASE_KEY` from environment variables first (for Docker / Hugging Face Spaces Secrets) and falls back to `.streamlit/secrets.toml` locally.
+`src/database/config.py` reads `SUPABASE_URL` and `SUPABASE_KEY` from environment variables first (for container/cloud secrets) and falls back to `.streamlit/secrets.toml` locally.
 
 ---
 
